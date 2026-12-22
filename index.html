@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tivrin World — Global Jobs</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
@@ -114,18 +115,20 @@
       letter-spacing: -0.02em;
       white-space: nowrap;
     }
-    .brand-mark {
-      width: 28px;
-      height: 28px;
-      border-radius: 8px;
-      background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
-      color: #fff;
-      display: grid;
-      place-items: center;
-      font-family: var(--display);
-      font-size: 14px;
-      font-weight: 700;
-      box-shadow: 0 0 22px rgba(59, 130, 246, 0.35);
+    .brand-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+      flex-shrink: 0;
+      display: block;
+    }
+    .brand-wordmark {
+      height: 20px;
+      width: auto;
+      display: block;
+      color: var(--ink);
     }
     .nav-links {
       display: flex;
@@ -942,9 +945,21 @@
 
   <header>
     <div class="nav">
-      <a href="#top" class="brand">
-        <span class="brand-mark">T</span>
-        <span>Tivrin</span>
+      <a href="#top" class="brand" aria-label="Tivrin home">
+        <svg class="brand-icon" viewBox="0 0 100 100" aria-hidden="true">
+          <rect width="100" height="100" rx="23" fill="#111110"/>
+          <g transform="translate(14 17) scale(0.7)">
+            <g transform="translate(16.22 0) skewX(-10)">
+              <rect x="36" y="30" width="21" height="62" rx="5.5" fill="#FFFFFF"/>
+            </g>
+            <polygon points="15.66,16 94,16 84.34,39 6,39" fill="#FFD633" stroke="#FFD633" stroke-width="1.2" stroke-linejoin="round" transform="rotate(-7 50 27.5)"/>
+          </g>
+        </svg>
+        <svg class="brand-wordmark" viewBox="-2.00 0.00 233.08 86.54" aria-hidden="true">
+          <path d="M18.4 82.54V26.42H1.01V14H49.77V26.42H32.66V82.54Z M58.05 82.54V32.31H71.85V82.54Z M93.47 82.54 73.69 32.31H88.6L102.3 70.3H96.6L110.31 32.31H125.21L105.43 82.54Z M128.06 82.54V32.31H140.94V44.36L140.02 42.61Q141.68 36.26 145.5 34.01Q149.32 31.76 154.56 31.76H157.5V43.72H153.18Q148.12 43.72 144.99 46.8Q141.86 49.88 141.86 55.49V82.54Z M159.34 82.54V32.31H173.14V82.54Z M179.03 82.54V32.31H191.91V42.24L191.18 40.04Q192.92 35.53 196.83 33.37Q200.74 31.2 205.99 31.2Q211.69 31.2 215.97 33.6Q220.25 35.99 222.64 40.27Q225.03 44.54 225.03 50.25V82.54H211.23V53.19Q211.23 50.25 210.08 48.13Q208.93 46.02 206.86 44.82Q204.79 43.62 202.03 43.62Q199.36 43.62 197.25 44.82Q195.13 46.02 193.98 48.13Q192.83 50.25 192.83 53.19V82.54Z" fill="currentColor"/>
+          <polygon points="59.79,12.07 77.91,12.07 72.12,25.87 53.99,25.87" fill="#FFD633" stroke="#FFD633" stroke-width="1.2" stroke-linejoin="round" transform="rotate(-7 65.95 18.97)"/>
+          <polygon points="161.08,12.07 179.20,12.07 173.41,25.87 155.28,25.87" fill="#FFD633" stroke="#FFD633" stroke-width="1.2" stroke-linejoin="round" transform="rotate(-7 167.24 18.97)"/>
+        </svg>
       </a>
       <nav class="nav-links" aria-label="Primary">
         <a href="https://tivrin.com/jobs">Jobs</a>
@@ -1084,7 +1099,16 @@
 
   <footer>
     <div class="foot-inner">
-      <span>© 2026 Tivrin</span>
+      <span style="display:inline-flex;align-items:center;gap:8px;">
+        <svg width="20" height="20" viewBox="0 0 100 100" aria-hidden="true" style="border-radius:5px;border:1px solid rgba(255,255,255,0.12);flex-shrink:0;">
+          <rect width="100" height="100" rx="23" fill="#111110"/>
+          <g transform="translate(14 17) scale(0.7)">
+            <g transform="translate(16.22 0) skewX(-10)"><rect x="36" y="30" width="21" height="62" rx="5.5" fill="#FFFFFF"/></g>
+            <polygon points="15.66,16 94,16 84.34,39 6,39" fill="#FFD633" stroke="#FFD633" stroke-width="1.2" stroke-linejoin="round" transform="rotate(-7 50 27.5)"/>
+          </g>
+        </svg>
+        <span>© 2026 Tivrin</span>
+      </span>
       <div class="foot-links">
         <a href="https://tivrin.com/jobs">Jobs</a>
         <a href="https://tivrin.com/extension">Extension</a>
