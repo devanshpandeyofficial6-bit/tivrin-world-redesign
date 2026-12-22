@@ -387,7 +387,19 @@
       overflow: visible;
       position: relative;
       z-index: 1;
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: pan-y;
       animation: gentleFloat 6.5s ease-in-out infinite alternate;
+    }
+    .globe-svg.dragging { cursor: grabbing; }
+    .globe-hint {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      color: var(--subtle);
+      margin-top: 3px;
+      letter-spacing: 0.02em;
     }
     @keyframes gentleFloat {
       0% { transform: translateY(0px); }
@@ -1029,15 +1041,12 @@
             <circle cx="68" cy="150" r="2.6" fill="#34d399" opacity="0.85" transform="rotate(-18 190 150)" />
           </g>
 
-          <!-- Sphere body & meridians -->
-          <circle cx="190" cy="150" r="106" fill="url(#sphereFill)" stroke="rgba(148,163,196,0.26)" stroke-width="1" />
-          <ellipse cx="190" cy="150" rx="46" ry="106" stroke="rgba(148,163,196,0.12)" />
-          <ellipse cx="190" cy="150" rx="82" ry="106" stroke="rgba(148,163,196,0.09)" />
-          <ellipse cx="190" cy="150" rx="106" ry="34" stroke="rgba(148,163,196,0.12)" />
-          <ellipse cx="190" cy="150" rx="106" ry="70" stroke="rgba(148,163,196,0.08)" />
+          <!-- Sphere body & dynamic 3D graticule -->
+          <circle cx="190" cy="150" r="106" fill="url(#sphereFill)" stroke="rgba(148,163,196,0.28)" stroke-width="1.1" />
+          <g id="globeGrid" pointer-events="none"></g>
 
           <!-- Connection arcs populated dynamically -->
-          <g id="hubArcs"></g>
+          <g id="hubArcs" pointer-events="none"></g>
 
           <!-- Market hub nodes populated dynamically -->
           <g id="hubNodes"></g>
@@ -1045,6 +1054,7 @@
         <div class="globe-readout">
           <div class="r-label">Active market</div>
           <strong id="globeMarketLabel">India · INR</strong>
+          <div class="globe-hint">Drag globe · tap a hub</div>
         </div>
       </div>
     </section>
@@ -1122,12 +1132,12 @@
   <script>
     const MARKETS = {
       all: { code: "ALL", name: "All markets", short: "All", currency: "Local", cities: "Global & remote roles" },
-      in:  { code: "IN",  name: "India", short: "India", currency: "INR", cities: "Bengaluru, Mumbai, Delhi NCR, Remote", x: 248, y: 174 },
-      ae:  { code: "AE",  name: "UAE", short: "UAE", currency: "AED", cities: "Dubai, Abu Dhabi, Remote", x: 222, y: 162 },
-      us:  { code: "US",  name: "United States", short: "US", currency: "USD", cities: "New York, San Francisco, Seattle, Remote", x: 118, y: 132 },
-      gb:  { code: "GB",  name: "United Kingdom", short: "UK", currency: "GBP", cities: "London, Manchester, Remote", x: 172, y: 110 },
-      de:  { code: "DE",  name: "Germany", short: "Germany", currency: "EUR", cities: "Berlin, Munich, Remote", x: 204, y: 115 },
-      sg:  { code: "SG",  name: "Singapore", short: "Singapore", currency: "SGD", cities: "Singapore, Remote", x: 268, y: 196 }
+      in:  { code: "IN",  name: "India", short: "India", currency: "INR", cities: "Bengaluru, Mumbai, Delhi NCR, Remote", lat: 20.6, lon: 78.9 },
+      ae:  { code: "AE",  name: "UAE", short: "UAE", currency: "AED", cities: "Dubai, Abu Dhabi, Remote", lat: 24.4, lon: 54.4 },
+      us:  { code: "US",  name: "United States", short: "US", currency: "USD", cities: "New York, San Francisco, Seattle, Remote", lat: 38.5, lon: -96.0 },
+      gb:  { code: "GB",  name: "United Kingdom", short: "UK", currency: "GBP", cities: "London, Manchester, Remote", lat: 53.5, lon: -1.5, lx: -10, ly: -10 },
+      de:  { code: "DE",  name: "Germany", short: "Germany", currency: "EUR", cities: "Berlin, Munich, Remote", lat: 51.1, lon: 10.4, lx: 10, ly: -10 },
+      sg:  { code: "SG",  name: "Singapore", short: "Singapore", currency: "SGD", cities: "Singapore, Remote", lat: 1.35, lon: 103.8 }
     };
 
     const JOBS = [
@@ -1208,9 +1218,211 @@
     const catSelect = document.getElementById("catSelect");
     const switchToast = document.getElementById("switchToast");
     const toastText = document.getElementById("toastText");
+    const globeSvg = document.querySelector(".globe-svg");
+    const globeGrid = document.getElementById("globeGrid");
     const hubArcs = document.getElementById("hubArcs");
     const hubNodes = document.getElementById("hubNodes");
     const globeMarketLabel = document.getElementById("globeMarketLabel");
+
+    // Lightweight 3D orthographic draggable globe state
+    const G_CX = 190, G_CY = 150, G_R = 106, DEG = Math.PI / 180;
+    const HUB_KEYS = Object.keys(MARKETS).filter(k => k !== "all");
+    const globe = {
+      lon: MARKETS[state.market]?.lon ?? 40,
+      lat: Math.min(35, Math.max(-20, (MARKETS[state.market]?.lat ?? 22) * 0.55)),
+      targetLon: null,
+      targetLat: null,
+      velLon: 0,
+      velLat: 0,
+      dragging: false,
+      moved: 0,
+      lastX: 0,
+      lastY: 0,
+      raf: null
+    };
+
+    function normLonDiff(from, to) {
+      return ((to - from + 540) % 360) - 180;
+    }
+
+    function project3D(lat, lon) {
+      const phi = lat * DEG;
+      const lam = (lon - globe.lon) * DEG;
+      const tilt = globe.lat * DEG;
+      const cosPhi = Math.cos(phi), sinPhi = Math.sin(phi);
+      const cosLam = Math.cos(lam), sinLam = Math.sin(lam);
+      const cosT = Math.cos(tilt), sinT = Math.sin(tilt);
+      const x = cosPhi * sinLam;
+      const y = cosT * sinPhi - sinT * cosPhi * cosLam;
+      const z = sinT * sinPhi + cosT * cosPhi * cosLam;
+      return { x: G_CX + G_R * x, y: G_CY - G_R * y, z };
+    }
+
+    function focusGlobeOn(key) {
+      const m = MARKETS[key === "all" ? "gb" : key];
+      if (!m) return;
+      globe.targetLon = key === "all" ? 35 : m.lon;
+      globe.targetLat = key === "all" ? 22 : Math.min(38, Math.max(-22, m.lat * 0.6));
+      globe.velLon = 0;
+      globe.velLat = 0;
+      scheduleGlobeFrame();
+    }
+
+    function buildArcPath(lat1, lon1, lat2, lon2) {
+      const steps = 14;
+      const pts = [];
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const dLon = normLonDiff(lon1, lon2);
+        const la = lat1 + (lat2 - lat1) * t;
+        const lo = lon1 + dLon * t;
+        const lift = 1 + 0.14 * Math.sin(Math.PI * t);
+        const p = project3D(la, lo);
+        const px = G_CX + (p.x - G_CX) * lift;
+        const py = G_CY + (p.y - G_CY) * lift;
+        pts.push({ x: px, y: py, z: p.z });
+      }
+      const d = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+      const avgZ = pts.reduce((s, p) => s + p.z, 0) / pts.length;
+      return { d, avgZ };
+    }
+
+    function drawGlobe() {
+      // 3D graticule (meridians + parallels)
+      const gPaths = [];
+      for (let lon = -150; lon <= 180; lon += 30) {
+        let d = "", open = false;
+        for (let lat = -84; lat <= 84; lat += 12) {
+          const p = project3D(lat, lon);
+          if (p.z >= 0) {
+            d += `${open ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+            open = true;
+          } else {
+            open = false;
+          }
+        }
+        if (d) gPaths.push(`<path d="${d}" stroke="rgba(148,163,196,0.12)" stroke-width="0.9" fill="none"/>`);
+      }
+      for (let lat = -60; lat <= 60; lat += 30) {
+        let d = "", open = false;
+        for (let lon = -180; lon <= 180; lon += 12) {
+          const p = project3D(lat, lon);
+          if (p.z >= 0) {
+            d += `${open ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+            open = true;
+          } else {
+            open = false;
+          }
+        }
+        if (d) gPaths.push(`<path d="${d}" stroke="rgba(148,163,196,${lat === 0 ? "0.18" : "0.10"})" stroke-width="0.9" fill="none"/>`);
+      }
+      globeGrid.innerHTML = gPaths.join("");
+
+      const activeKey = state.market === "all" ? "gb" : state.market;
+      const origin = MARKETS[activeKey];
+      globeMarketLabel.textContent = state.market === "all"
+        ? "All markets · Local"
+        : `${origin.name} · ${origin.currency}`;
+
+      // Animated arcs
+      hubArcs.innerHTML = HUB_KEYS.filter(k => k !== activeKey).map(k => {
+        const dest = MARKETS[k];
+        const { d, avgZ } = buildArcPath(origin.lat, origin.lon, dest.lat, dest.lon);
+        const op = avgZ > -0.15 ? (state.market === "all" ? 0.55 : 0.78) : 0.16;
+        return `<path d="${d}" stroke="url(#arcGrad)" stroke-width="1.5" stroke-opacity="${op}" class="arc-flow" fill="none"/>`;
+      }).join("");
+
+      // Depth-sorted hub nodes
+      const projected = HUB_KEYS.map(k => ({ k, m: MARKETS[k], p: project3D(MARKETS[k].lat, MARKETS[k].lon) }))
+        .sort((a, b) => a.p.z - b.p.z);
+
+      hubNodes.innerHTML = projected.map(({ k, m, p }) => {
+        const front = p.z >= 0;
+        const isSelected = k === state.market;
+        const isLit = state.market === "all" || isSelected;
+        const opacity = front ? 1 : 0.28;
+        return `
+          <g class="hub-node" data-hub="${k}" transform="translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})" opacity="${opacity}">
+            <circle r="14" fill="transparent" />
+            ${front && isLit ? `<circle r="7" fill="none" stroke="${isSelected ? "#34d399" : "#60a5fa"}" stroke-width="1.5" class="hub-ring" />` : ""}
+            <circle r="${isSelected ? 6 : 4.2}" fill="${isSelected ? "#34d399" : isLit ? "#60a5fa" : "#94a3b8"}" />
+            <text x="${m.lx || 0}" y="${m.ly || -10}" text-anchor="middle" fill="${isSelected ? "#f3f5fa" : "#cbd5e1"}" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="600">${m.code}</text>
+          </g>
+        `;
+      }).join("");
+    }
+
+    function stepGlobe() {
+      globe.raf = null;
+      let keepGoing = false;
+      if (!globe.dragging) {
+        if (globe.targetLon !== null) {
+          const dLon = normLonDiff(globe.lon, globe.targetLon);
+          const dLat = globe.targetLat - globe.lat;
+          globe.lon += dLon * 0.14;
+          globe.lat += dLat * 0.14;
+          if (Math.abs(dLon) > 0.2 || Math.abs(dLat) > 0.2) keepGoing = true;
+          else { globe.lon = globe.targetLon; globe.lat = globe.targetLat; globe.targetLon = null; globe.targetLat = null; }
+        } else if (Math.abs(globe.velLon) > 0.04 || Math.abs(globe.velLat) > 0.04) {
+          globe.lon += globe.velLon;
+          globe.lat = Math.max(-55, Math.min(55, globe.lat + globe.velLat));
+          globe.velLon *= 0.92;
+          globe.velLat *= 0.92;
+          keepGoing = true;
+        }
+      }
+      drawGlobe();
+      if (keepGoing) scheduleGlobeFrame();
+    }
+
+    function scheduleGlobeFrame() {
+      if (!globe.raf) globe.raf = requestAnimationFrame(stepGlobe);
+    }
+
+    // Pointer drag & click-to-switch
+    globeSvg.addEventListener("pointerdown", (e) => {
+      globe.dragging = true;
+      globe.moved = 0;
+      globe.lastX = e.clientX;
+      globe.lastY = e.clientY;
+      globe.targetLon = null;
+      globe.targetLat = null;
+      globe.velLon = 0;
+      globe.velLat = 0;
+      globeSvg.classList.add("dragging");
+      try { globeSvg.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    globeSvg.addEventListener("pointermove", (e) => {
+      if (!globe.dragging) return;
+      const dx = e.clientX - globe.lastX;
+      const dy = e.clientY - globe.lastY;
+      globe.moved += Math.hypot(dx, dy);
+      globe.lastX = e.clientX;
+      globe.lastY = e.clientY;
+      globe.lon -= dx * 0.45;
+      globe.lat = Math.max(-55, Math.min(55, globe.lat + dy * 0.35));
+      globe.velLon = -dx * 0.38;
+      globe.velLat = dy * 0.25;
+      scheduleGlobeFrame();
+    });
+    function endGlobeDrag(e) {
+      if (!globe.dragging) return;
+      globe.dragging = false;
+      globeSvg.classList.remove("dragging");
+      if (globe.moved < 6) {
+        const el = document.elementFromPoint(e.clientX, e.clientY);
+        const hub = el && el.closest("[data-hub]");
+        if (hub) switchMarket(hub.dataset.hub);
+      } else {
+        scheduleGlobeFrame();
+      }
+    }
+    globeSvg.addEventListener("pointerup", endGlobeDrag);
+    globeSvg.addEventListener("pointercancel", endGlobeDrag);
+
+    function renderGlobe() {
+      drawGlobe();
+    }
 
     let toastTimer;
     let railInitialized = false;
@@ -1242,44 +1454,11 @@
       railPill.style.transform = `translateX(${left - 5}px)`;
     }
 
-    function renderGlobe() {
-      const hubKeys = Object.keys(MARKETS).filter(k => k !== "all");
-      const activeKey = state.market === "all" ? "gb" : state.market;
-      const origin = MARKETS[activeKey];
-      globeMarketLabel.textContent = state.market === "all"
-        ? "All markets · Local"
-        : `${origin.name} · ${origin.currency}`;
-
-      // Draw animated arcs from active market to all others
-      hubArcs.innerHTML = hubKeys.filter(k => k !== activeKey).map(k => {
-        const dest = MARKETS[k];
-        const mx = (origin.x + dest.x) / 2;
-        const my = Math.min(origin.y, dest.y) - Math.max(22, Math.abs(origin.x - dest.x) * 0.24);
-        return `<path d="M ${origin.x} ${origin.y} Q ${mx} ${my} ${dest.x} ${dest.y}" stroke="url(#arcGrad)" stroke-width="1.5" stroke-opacity="${state.market === "all" ? "0.55" : "0.75"}" class="arc-flow" fill="none" />`;
-      }).join("");
-
-      // Draw interactive market dots
-      hubNodes.innerHTML = hubKeys.map(k => {
-        const m = MARKETS[k];
-        const isActive = state.market === "all" || k === state.market;
-        return `
-          <g class="hub-node" data-hub="${k}" transform="translate(${m.x}, ${m.y})">
-            ${isActive ? `<circle r="7" fill="none" stroke="${k === state.market ? "#34d399" : "#60a5fa"}" stroke-width="1.5" class="hub-ring" />` : ""}
-            <circle r="${k === state.market ? 6 : 4.2}" fill="${k === state.market ? "#34d399" : isActive ? "#60a5fa" : "#64708a"}" />
-            <text y="-10" text-anchor="middle" fill="${k === state.market ? "#f3f5fa" : "#98a2b8"}" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="600">${m.code}</text>
-          </g>
-        `;
-      }).join("");
-
-      hubNodes.querySelectorAll("[data-hub]").forEach(node => {
-        node.addEventListener("click", () => switchMarket(node.dataset.hub));
-      });
-    }
-
     function switchMarket(next, quiet = false) {
       if (next === state.market) return;
       state.prevMarket = state.market;
       state.market = next;
+      focusGlobeOn(next);
       try {
         const u = new URL(window.location.href);
         u.searchParams.set("market", next);
